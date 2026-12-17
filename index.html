@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Casino advisor</title>
+<meta name="claude:search" content="A table-side advisor for baccarat and blackjack in a dark green casino style. Each hand shows the prediction (most likely winner with exact odds) and the recommended bet; you tap the result and it keeps the session profit and loss, stop-loss, profit lock and target. Tabs for plan, odds and history; a blackjack mode gives the best move with card counting. Like a betting tracker, scorecard and strategy calculator in one.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#072a1d;--surf:#0d3a29;--surf2:#114833;--edge:rgba(230,205,140,.28);--gold:#e2c27a;--ink:#f3f1e8;--mute:#a9bfb2;--red:#d33343;--blue:#2c6fe0;--green:#1aa267;--good:#7ef0b0;--bad:#ff9090;--warn:#ffd36b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.num,.big,h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif}
+h1{font-size:21px;margin:0;font-weight:700;letter-spacing:.3px}
+h2{font-size:20px;margin:0 0 10px;font-weight:700}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left))}
+/* header */
+header{position:sticky;top:0;z-index:5;background:rgba(7,42,29,.96);border-bottom:1px solid var(--edge);padding-top:env(safe-area-inset-top)}
+header .wrap{display:flex;align-items:center;gap:10px;min-height:60px}
+header h1{flex:1}
+.games{display:flex;background:var(--surf);border:1px solid var(--edge);border-radius:12px;padding:3px}
+.games button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--mute)}
+.games button[aria-selected=true]{background:var(--gold);color:#1b1505}
+.slate{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--gold);background:transparent;color:var(--gold);font-weight:700}
+@media(max-width:460px){header h1{display:none}.games{flex:1}.games button{flex:1}}
+main{padding:14px 0 calc(96px + env(safe-area-inset-bottom))}
+.view[hidden],[hidden]{display:none!important}
+.card{background:var(--surf);border:1px solid var(--edge);border-radius:16px;padding:16px;margin-bottom:12px}
+.lbl{font-size:13px;color:var(--mute);font-weight:600}
+.small{font-size:14px;color:var(--mute)}
+/* session strip */
+.strip{display:flex;align-items:center;gap:14px}
+.strip .num{font-size:40px;font-weight:700;line-height:1}
+.strip .meta{margin-left:auto;text-align:right;font-size:14px;color:var(--mute);line-height:1.45}
+.up{color:var(--good)}.down{color:var(--bad)}
+.track{position:relative;height:8px;border-radius:4px;background:linear-gradient(90deg,#8a2430,#3a4a3c 50%,#1d8a55);margin:14px 0 4px}
+.track i{position:absolute;top:-6px;width:4px;height:20px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
+.track b{position:absolute;top:-4px;width:2px;height:16px;background:var(--warn)}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+/* prediction */
+.pred{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;align-items:center}
+@media(max-width:420px){.pred{grid-template-columns:minmax(0,1fr)}}
+.pred .big{font-size:40px;line-height:1;font-weight:700}
+.pB{color:#ff7b86}.pP{color:#86b4ff}.pT{color:#6fe6a8}
+.bars{display:grid;gap:7px}
+.bars div{display:grid;grid-template-columns:58px minmax(0,1fr) 54px;align-items:center;gap:8px;font-size:14px}
+.bars span.b{height:12px;border-radius:6px}
+.bars .r{text-align:right;font-weight:600}
+/* call */
+.call{border:2px solid var(--gold);background:var(--surf2)}
+.call .big{font-size:clamp(38px,10vw,54px);line-height:1.05;font-weight:700;margin:2px 0}
+.call.cashout .big,.call.stop .big{color:var(--warn)}
+.call .why{color:var(--mute);font-size:15px}
+.chance{margin-top:8px;font-size:15px}
+.chance strong{color:var(--ink)}
+/* bet */
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+.seg button{min-height:46px;border:0;border-right:1px solid var(--edge);background:transparent;font-weight:600}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--gold);color:#1b1505}
+.amtrow{display:flex;gap:8px;margin-top:10px}
+.amtrow button{flex:none;width:52px;height:52px;border-radius:12px;border:1px solid var(--edge);background:var(--surf2);font-size:24px}
+.amtrow input{flex:1;height:52px;border-radius:12px;border:1px solid var(--edge);background:#082f21;text-align:center;font-size:22px;font-weight:700}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chips button{width:48px;height:48px;border-radius:50%;border:3px dashed rgba(255,255,255,.6);font-weight:700;font-size:15px;color:#fff}
+.chips button:nth-child(1){background:#8b1d28}.chips button:nth-child(2){background:#1b4fa8}.chips button:nth-child(3){background:#127a48}.chips button:nth-child(4){background:#2b2b2b}.chips button:nth-child(5){background:#6b2a8a}
+.chips .use{width:auto;border-radius:24px;padding:0 16px;background:var(--gold);color:#1b1505;border:0}
+.felt{display:grid;grid-template-columns:1fr .8fr 1fr;gap:10px;margin-top:14px}
+.felt button{min-height:84px;border-radius:16px;border:0;font-family:"Barlow Condensed",sans-serif;font-size:26px;font-weight:700;color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.25)}
+.felt .P{background:var(--blue)}.felt .T{background:var(--green)}.felt .B{background:var(--red)}
+.felt button:active{transform:translateY(2px);box-shadow:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--edge);background:var(--surf2);font-weight:600}
+.btn.gold{background:var(--gold);color:#1b1505;border-color:var(--gold)}
+label.ck{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+label.ck input{width:22px;height:22px}
+/* fields */
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fields label{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:600}
+.fields input,.fields select{height:48px;border-radius:10px;border:1px solid var(--edge);background:#082f21;padding:0 12px;font-size:16px;color:var(--ink)}
+.fields option{background:#072a1d}
+.help{font-size:15px;color:var(--mute);margin:12px 0 0}
+.help strong{color:var(--ink)}
+/* tables */
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:9px 6px;border-bottom:1px solid var(--edge);text-align:left}
+th{color:var(--mute);font-weight:600;font-size:13px}
+td.r,th.r{text-align:right}
+.bar{height:8px;border-radius:4px;background:var(--bad)}
+.pos{color:var(--good);font-weight:700}
+.alert{background:var(--warn);color:#1b1505;border-radius:12px;padding:10px 12px;font-weight:600;margin-top:10px}
+/* bead */
+.bead{display:grid;grid-auto-flow:column;grid-template-rows:repeat(6,26px);grid-auto-columns:26px;gap:3px;overflow-x:auto;padding-bottom:4px;min-height:40px}
+.bead span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff}
+.bead .B{background:var(--red)}.bead .P{background:var(--blue)}.bead .T{background:var(--green)}
+.tally{display:flex;gap:16px;margin-bottom:10px;font-weight:600}
+/* card pads */
+.pad{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:6px}
+.pad button{height:56px;border-radius:9px;border:1px solid #c9c4b0;background:#fbfaf5;color:#14110f;font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700}
+.pad button.red{color:#c8202f}
+.hands{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px}
+.slot{border:2px dashed var(--edge);border-radius:12px;padding:8px 10px;min-height:96px}
+.slot.on{border-color:var(--warn)}
+.slot .lbl{margin-bottom:4px}
+.cards{display:flex;gap:6px;flex-wrap:wrap}
+.pc{width:42px;height:58px;border-radius:7px;background:#fbfaf5;color:#14110f;display:grid;place-items:center;font-family:"Barlow Condensed",sans-serif;font-size:25px;font-weight:700}
+.count{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center}
+.count .num{font-size:32px;font-weight:700;line-height:1.1}
+/* bottom nav */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(7,42,29,.97);border-top:1px solid var(--edge);padding-bottom:env(safe-area-inset-bottom)}
+nav .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+nav button{min-height:62px;border:0;background:transparent;color:var(--mute);font-weight:600;font-size:14px;display:grid;place-items:center;gap:2px;padding:6px 0}
+nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
+nav button[aria-current=page]{color:var(--gold)}
+/* dialog */
+.dlg{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.6);display:grid;place-items:end center;padding:16px}
+.dlg .box{width:100%;max-width:520px;background:var(--surf);border:1px solid var(--gold);border-radius:18px;padding:18px;margin-bottom:env(safe-area-inset-bottom)}
+.opt{display:block;width:100%;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--edge);background:var(--surf2);margin-top:10px}
+.opt strong{display:block;font-size:17px}
+.opt span{color:var(--mute);font-size:14px}
+.opt.danger strong{color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--gold);color:#1b1505;font-weight:700;padding:10px 16px;border-radius:12px;z-index:11}
+.b10{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px;min-height:26px}
+.b10 span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff}
+.b10 .B{background:var(--red)}.b10 .P{background:var(--blue)}.b10 .T{background:var(--green)}
+.say{font-weight:700}.sayB{color:#ff7b86}.sayP{color:#86b4ff}
+.win td{font-weight:700}
+.tot{display:flex;gap:8px;margin-top:12px}.tot input{flex:1;height:48px;border-radius:10px;border:1px solid var(--edge);background:#082f21;padding:0 12px;font-size:18px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Casino advisor</h1>
+  <div class="games" role="tablist" aria-label="Game">
+    <button id="tab-bac" role="tab" aria-selected="true">Baccarat</button>
+    <button id="tab-bj" role="tab" aria-selected="false">Blackjack</button>
+  </div>
+  <button id="slateBtn" class="slate">New slate</button>
+</div></header>
+
+<main class="wrap">
+<!-- ================= BACCARAT ================= -->
+<div id="view-bac">
+  <!-- PLAY -->
+  <section id="bac-play" class="view">
+    <div class="card">
+      <div class="strip">
+        <div><div class="lbl">Session</div><div id="pnl" class="num">$0</div></div>
+        <div class="meta">Hands <span id="hands">0</span> · peak <span id="peak">$0</span><br>Floor <span id="floor">-$100</span> · target <span id="target">+$100</span></div>
+      </div>
+      <div class="track"><b id="trackFloor"></b><i id="trackDot"></i></div>
+      <div class="ends"><span id="endL">-$100</span><span id="endR">+$100</span></div>
+    </div>
+
+    <div class="card">
+      <div class="pred">
+        <div><div class="lbl">Prediction</div><div id="predBig" class="big pB">Banker</div><div id="predSub" class="small">50.7% when it isn't a tie</div></div>
+        <div id="predBars" class="bars"></div>
+      </div>
+      <p id="predNote" class="small" style="margin:10px 0 0"></p>
+    </div>
+
+</div>
+
+    <div id="call" class="card call">
+      <div class="lbl">Your bet</div>
+      <div id="callBig" class="big">Banker $10</div>
+      <div id="callWhy" class="why">Flat base bet. Lowest house edge on the table.</div>
+      <div id="simLine" class="chance small"></div>
+    </div>
+
+    <div class="card">
+      <div class="lbl" style="margin-bottom:6px">What you actually bet</div>
+      <div class="seg" role="group" aria-label="Your bet">
+        <button id="sideB" aria-pressed="true">Banker</button>
+        <button id="sideP" aria-pressed="false">Player</button>
+        <button id="sideT" aria-pressed="false">Tie</button>
+        <button id="sideX" aria-pressed="false">Sit out</button>
+      </div>
+      <div class="amtrow">
+        <button id="amtDn" aria-label="Lower bet">−</button>
+        <input id="amt" type="number" inputmode="decimal" min="0" step="5" value="10" aria-label="Bet amount">
+        <button id="amtUp" aria-label="Raise bet">+</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="lbl" style="margin-top:14px">Who won?</div>
+      <div class="felt">
+        <button id="resP" class="P">PLAYER</button>
+        <button id="resT" class="T">TIE</button>
+        <button id="resB" class="B">BANKER</button>
+      </div>
+      <div class="row">
+        <label class="ck" id="b7wrap" hidden><input id="b7" type="checkbox"> Banker won with a 3-card 7</label>
+        <button id="undo" class="btn">Undo last hand</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="lbl">Pattern check · last 10 hands this shoe</div>
+      <div id="patBeads" class="b10"></div>
+      <p id="patModel" class="small" style="margin:0 0 8px"></p>
+      <div class="scroll"><table>
+        <thead><tr><th>Pattern</th><th>Says now</th><th class="r">Right in testing</th></tr></thead>
+        <tbody id="patBody"></tbody>
+      </table></div>
+      <p id="patSum" class="small" style="margin:8px 0 0"></p>
+    </div>
+  </section>
+
+  <!-- PLAN -->
+  <section id="bac-plan" class="view" hidden>
+    <div class="card">
+      <h2>Your plan</h2>
+      <div class="fields">
+        <label>Mode<select id="mode"><option value="grind">Flat bets (smallest swings)</option><option value="target">Bold play (best chance to hit target)</option></select></label>
+        <label>Table<select id="fTable"><option value="comm">5% commission</option><option value="ez">No commission (EZ)</option></select></label>
+        <label>Target profit<input id="fTarget" type="number" inputmode="decimal" value="100"></label>
+        <label>Stop-loss<input id="fStop" type="number" inputmode="decimal" value="-100"></label>
+        <label>Base bet<input id="fBase" type="number" inputmode="decimal" value="10"></label>
+        <label>Lock % of peak<input id="fLock" type="number" inputmode="decimal" value="50"></label>
+        <label>Min bet<input id="fMin" type="number" inputmode="decimal" value="5"></label>
+        <label>Max bet<input id="fMax" type="number" inputmode="decimal" value="100"></label>
+        <label>Bet step<input id="fStep" type="number" inputmode="decimal" value="5"></label>
+        <label>Tie pays<select id="fTie"><option value="8">8 to 1</option><option value="9">9 to 1</option></select></label>
+      </div>
+      <p class="help"><strong>Flat bets:</strong> your base bet every hand. The steadiest way to play.</p>
+      <p class="help"><strong>Bold play:</strong> each bet is sized so one win gets you to your target, never risking more than your floor allows. It won the betting-system tournament in every scenario: the highest chance of hitting the target and the smallest average loss (Odds tab). The trade-off: big single bets.</p>
+      <p class="help"><strong>Lock:</strong> once you're up 2 base bets, your floor rises to this % of your best point, so a good run can't turn into a loss. Set 0 to turn it off.</p>
+    </div>
+  </section>
+
+  <!-- ODDS -->
+  <section id="bac-odds" class="view" hidden>
+    <div class="card">
+      <h2>Every bet, right now</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Bet</th><th class="r">Wins</th><th class="r">Per $100 bet</th><th style="width:28%"></th></tr></thead>
+        <tbody id="oddsBody"></tbody>
+      </table></div>
+      <div id="shoeAlert"></div>
+    </div>
+    <div class="card">
+      <h2>Strategy tournament</h2>
+      <p id="tourMeta" class="small" style="margin-top:0"></p>
+      <div class="scroll"><table>
+        <thead><tr><th>Prediction method</th><th class="r">Right</th><th class="r">95% range</th></tr></thead>
+        <tbody id="tourPred"></tbody>
+      </table></div>
+      <h2 style="margin-top:16px">Betting systems</h2>
+      <div class="fields" style="grid-template-columns:minmax(0,1fr)"><label>Goal<select id="tourScen"></select></label></div>
+      <div class="scroll"><table>
+        <thead><tr><th>System</th><th class="r">Hit goal</th><th class="r">Avg result</th><th class="r">Biggest bet</th></tr></thead>
+        <tbody id="tourMoney"></tbody>
+      </table></div>
+      <p id="tourReal" class="small"></p>
+    </div>
+    <div class="card">
+      <h2>Track cards</h2>
+      <p class="small" style="margin-top:0">Optional. Tap every card dealt (both hands) and the prediction and odds update for the exact cards left. Late in a shoe a side bet can briefly turn in your favour; it gets flagged here and on Play.</p>
+      <div class="pad" id="bacPad"></div>
+      <div class="row"><span class="small" id="shoeInfo" style="flex:1">Fresh shoe</span><button id="bacUndoCard" class="btn">Undo card</button></div>
+    </div>
+  </section>
+
+  <section id="bac-tourney-holder" hidden></section>
+  <!-- HISTORY -->
+  <section id="bac-hist" class="view" hidden>
+    <div class="card">
+      <h2>This shoe</h2>
+      <div id="tally" class="tally"></div>
+      <div id="bead" class="bead" aria-label="Results this shoe"></div>
+      <p class="small">For keeping your place only. Streaks don't change the next hand.</p>
+    </div>
+    <div class="card">
+      <h2>Hand log</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>#</th><th>Bet</th><th>Won</th><th class="r">Result</th><th class="r">Session</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+
+<!-- ================= BLACKJACK ================= -->
+<div id="view-bj" hidden>
+  <section id="bj-play" class="view">
+    <div id="bjCall" class="card call">
+      <div class="lbl">Best move</div>
+      <div id="bjBig" class="big">Your cards</div>
+      <div id="bjWhy" class="why">Tap your two cards, then the dealer's upcard.</div>
+    </div>
+    <div class="card">
+      <div class="hands">
+        <div id="slotP" class="slot on"><div class="lbl">Your hand</div><div id="handP" class="cards"></div></div>
+        <div id="slotD" class="slot"><div class="lbl">Dealer</div><div id="handD" class="cards"></div></div>
+      </div>
+      <div class="pad" id="bjPad" style="margin-top:12px"></div>
+      <div class="row">
+        <button id="bjBack" class="btn">Undo card</button>
+        <button id="bjDealer" class="btn">Set dealer card</button>
+        <button id="bjNext" class="btn gold" style="margin-left:auto">Next hand</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="scroll"><table>
+        <thead><tr><th>Move</th><th class="r">EV per bet</th><th class="r">Cost vs best</th></tr></thead>
+        <tbody id="bjBody"><tr><td colspan="3" class="small">Every option appears here once the hand is in.</td></tr></tbody>
+      </table></div>
+      <div id="bjExtra" class="small" style="margin-top:8px"></div>
+    </div>
+  </section>
+  <section id="bj-count" class="view" hidden>
+    <div class="card">
+      <h2>Count</h2>
+      <div class="count">
+        <div><div class="lbl">Running</div><div id="bjRC" class="num">0</div></div>
+        <div><div class="lbl">True</div><div id="bjTC" class="num">0.0</div></div>
+        <div><div class="lbl">Decks left</div><div id="bjDL" class="num">6.0</div></div>
+      </div>
+      <p class="small">Your cards and the upcard count when you tap Next hand. Tap everyone else's cards here. Best moves use the exact cards left, so count plays show up on their own.</p>
+      <div class="pad" id="bjSeenPad"></div>
+      <div class="row"><button id="bjSeenUndo" class="btn">Undo card</button></div>
+    </div>
+  </section>
+  <section id="bj-rules" class="view" hidden>
+    <div class="card">
+      <h2>Table rules</h2>
+      <div class="fields">
+        <label>Decks<select id="rDecks"><option>1</option><option>2</option><option>4</option><option>5</option><option selected>6</option><option>8</option></select></label>
+        <label>Soft 17<select id="rH17"><option value="1">Dealer hits</option><option value="0">Dealer stands</option></select></label>
+        <label>Double after split<select id="rDas"><option value="1">Yes</option><option value="0">No</option></select></label>
+        <label>Surrender<select id="rSur"><option value="1">Late surrender</option><option value="0">None</option></select></label>
+        <label>Blackjack pays<select id="rBJ"><option value="1.5">3 to 2</option><option value="1.2">6 to 5</option></select></label>
+        <label>Dealer peeks<select id="rPeek"><option value="1">Yes</option><option value="0">No (European)</option></select></label>
+      </div>
+      <p id="bjEdge" class="help"></p>
+    </div>
+  </section>
+</div>
+</main>
+
+<nav aria-label="Sections"><div class="wrap" id="navBar"></div></nav>
+
+<div id="dlg" class="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+  <div class="box">
+    <h2 id="dlgTitle">New slate</h2>
+    <div id="dlgOpts"></div>
+    <button id="dlgCancel" class="btn" style="width:100%;margin-top:12px">Cancel</button>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="engine.js"></script>
+<script src="intel.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const M = x => CA.money(x);
+const KEY = 'casino-advisor-v1';
+const ICON = {
+  play: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/></svg>',
+  plan: '<svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+  odds: '<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
+  hist: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  count: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
+};
+const NAVS = {
+  bac: [['bac-play', 'Play', 'play'], ['bac-plan', 'Plan', 'plan'], ['bac-odds', 'Odds', 'odds'], ['bac-hist', 'History', 'hist']],
+  bj: [['bj-play', 'Play', 'play'], ['bj-count', 'Count', 'count'], ['bj-rules', 'Rules', 'plan']],
+};
+
+const DEF = {
+  tab: 'bac', view: { bac: 'bac-play', bj: 'bj-play' },
+  bac: { pnl: 0, peak: 0, hands: [], shoeStart: 0, side: 'B', amt: 10, amtTouched: false, cards: [], plan: { mode: 'grind', target: 100, stop: -100, lockPct: 50, base: 10, max: 100, min: 5, step: 5, table: 'comm', tie: 8 } },
+  bj: { player: [], up: null, toDealer: false, hist: [], seen: [], rules: { decks: 6, h17: true, das: true, surrender: true, bjPays: 1.5, peek: true, hitSplitAces: false } },
+};
+let S;
+function load(d) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  const src = d && d.bac ? d : saved;
+  S = structuredClone(DEF);
+  if (src) {
+    S.tab = src.tab || 'bac'; S.view = { ...DEF.view, ...(src.view || {}) };
+    Object.assign(S.bac, src.bac || {}); S.bac.plan = { ...DEF.bac.plan, ...(src.bac?.plan || {}) };
+    Object.assign(S.bj, src.bj || {}); S.bj.rules = { ...DEF.bj.rules, ...(src.bj?.rules || {}) };
+  }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2200); }
+
+// ---------- baccarat ----------
+const rulesOf = p => ({ ez: p.table === 'ez', tie: +p.tie });
+const planState = () => { const b = S.bac, p = b.plan; return { pnl: b.pnl, peak: b.peak, base: +p.base, min: +p.min, max: +p.max, step: +p.step, target: +p.target, stop: +p.stop, lockPct: +p.lockPct, mode: p.mode, rules: rulesOf(p) }; };
+const SIDE = { B: 'Banker', P: 'Player', T: 'Tie' };
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+function shoeOdds() {
+  const b = S.bac;
+  if (!b.cards.length) return CA.FRESH8;
+  const shoe = CA.bacShoe(8); for (const c of b.cards) shoe[c] = Math.max(0, shoe[c] - 1);
+  return CA.bacOutcomes(shoe) || CA.FRESH8;
+}
+
+// The prediction "brain": the tournament champion. A method replaces Always Banker only if its whole
+// 95% range sits above Banker's (a statistically real win), measured on 1.6M held-out hands.
+const IN = window.INTEL;
+function champion() {
+  if (!IN) return { name: 'Always Banker', beat: false };
+  const base = IN.predictors['Always Banker'];
+  let best = { name: 'Always Banker', beat: false };
+  for (const [n, v] of Object.entries(IN.predictors)) if (v.cover >= 0.9 && v.lo > base.hi && v.rate > (IN.predictors[best.name]?.rate ?? 0)) best = { name: n, beat: true };
+  return best;
+}
+const pct1 = x => (x * 100).toFixed(1) + '%', pct2 = x => (x * 100).toFixed(2) + '%';
+function shoeHist() { const b = S.bac; return b.hands.slice(b.shoeStart || 0).filter(h => h.res).map(h => h.res); }
+const SHOW = ['Follow last', 'Chop (opposite last)', 'Ride streaks of 3+', 'Break streaks of 3+', 'Majority of last 10', '"Due" (minority of last 10)', 'Ping-pong (continue chop)', '1-2 / 2-1 runs', 'Big Eye Boy road', 'Small Road', 'Cockroach Pig road'];
+function renderPatterns() {
+  const hist = shoeHist();
+  $('patBeads').innerHTML = hist.slice(-10).map(r => `<span class="${r}">${r}</span>`).join('') || '<span class="small" style="width:auto;color:var(--mute)">Tap results on this screen and your last 10 show here.</span>';
+  if (!IN) { $('patModel').textContent = ''; $('patBody').innerHTML = ''; $('patSum').textContent = ''; return; }
+  const nonTie = hist.filter(x => x !== 'T').length;
+  let mc = null;
+  for (let k = Math.min(4, nonTie); k >= 1 && !mc; k--) { const m = CA.markovCall(IN.markov, k, hist); if (m && m.n >= 5000) mc = m; }
+  $('patModel').innerHTML = mc
+    ? `<strong>Pattern model:</strong> after <strong>${mc.key.split('').join(' ')}</strong>, Banker won <strong>${pct2(mc.pB)}</strong> of ${mc.n.toLocaleString()} test hands, Player ${pct2(1 - mc.pB)}. ${Math.abs(mc.pB - IN.predictors['Always Banker'].rate) < 0.006 ? 'Same as any other hand: this sequence carries no signal.' : 'Small sample difference; the tournament showed it does not beat Banker.'}`
+    : '<strong>Pattern model:</strong> needs at least one result this shoe.';
+  const rows = SHOW.map(n => [n, CA.PATTERNS[n](hist), IN.predictors[n]]).filter(r => r[2]).sort((a, b) => b[2].rate - a[2].rate);
+  const ban = IN.predictors['Always Banker'];
+  $('patBody').innerHTML = `<tr class="win"><td>Always Banker (tournament winner)</td><td><span class="say sayB">B</span></td><td class="r">${pct2(ban.rate)}</td></tr>` +
+    rows.map(([n, call, v]) => `<tr><td>${n}</td><td>${call ? `<span class="say say${call}">${call}</span>` : '<span class="small">no call</span>'}</td><td class="r">${pct2(v.rate)}</td></tr>`).join('');
+  const calls = rows.map(r => r[1]).filter(Boolean), nP = calls.filter(c => c === 'P').length;
+  $('patSum').textContent = calls.length
+    ? `${nP} of ${calls.length} patterns say Player right now. Across ${(IN.hands / 1e6).toFixed(1)}M test hands, none was right more often than betting Banker every time.`
+    : 'Patterns need a few results before they call anything.';
+}
+function renderTourney() {
+  if (!IN) return;
+  $('tourMeta').textContent = `${IN.shoes.toLocaleString()} real-rule 8-deck shoes, ${IN.hands.toLocaleString()} hands, tested on hands the pattern models never trained on. Ties left out. Winner (bold) = beats Always Banker by more than luck, or Banker if nothing does. Rows whose ranges overlap are a statistical tie: the pattern models tie Banker because they almost always pick Banker.`;
+  const ranked = Object.entries(IN.predictors).sort((a, b) => b[1].rate - a[1].rate);
+  $('tourPred').innerHTML = ranked.map(([n, v]) => `<tr${n === champion().name ? ' class="win"' : ''}><td>${n}</td><td class="r">${pct2(v.rate)}</td><td class="r" style="white-space:nowrap">${(v.lo * 100).toFixed(1)}–${(v.hi * 100).toFixed(1)}</td></tr>`).join('');
+  const sel = $('tourScen');
+  if (!sel.options.length) { sel.innerHTML = Object.entries(IN.money).map(([id, m]) => `<option value="${id}">${m.label}</option>`).join(''); sel.onchange = renderTourney; }
+  const m = IN.money[sel.value || 'A'];
+  $('tourMoney').innerHTML = Object.entries(m.systems).sort((a, b) => b[1].success - a[1].success).map(([n, v], i) => `<tr${i === 0 ? ' class="win"' : ''}><td>${n}</td><td class="r">${pct1(v.success)}</td><td class="r">${v.avg >= 0 ? '+' : '−'}$${Math.abs(v.avg).toFixed(2)}</td><td class="r">$${Math.round(v.big)}</td></tr>`).join('');
+  const r = IN.real;
+  if (!r) { $('tourReal').textContent = ''; return; }
+  const chop = r.predictors['Chop (opposite last)'];
+  $('tourReal').textContent = `Your real hands today (${r.hands}): ${r.counts.B} Banker, ${r.counts.P} Player, ${r.counts.T} Tie. Chop looked hot (${chop.hits} of ${chop.of}) but that's within luck for so few hands; over the full test it was right ${pct2(IN.predictors['Chop (opposite last)'].rate)}.`;
+}
+
+function renderPrediction(o) {
+  const champ = champion();
+  let pick = o.banker >= o.player ? 'B' : 'P';
+  if (champ.beat && !S.bac.cards.length) { const c = CA.PATTERNS[champ.name]?.(shoeHist()); if (c) pick = c; }
+  const big = $('predBig'); big.textContent = SIDE[pick]; big.className = 'big p' + pick;
+  const decided = pick === 'B' ? o.banker / (o.banker + o.player) : o.player / (o.banker + o.player);
+  $('predSub').textContent = `${(decided * 100).toFixed(1)}% when it isn't a tie`;
+  const rows = [['B', 'Banker', o.banker, 'var(--red)'], ['P', 'Player', o.player, 'var(--blue)'], ['T', 'Tie', o.tie, 'var(--green)']];
+  $('predBars').innerHTML = rows.map(([k, n, p, c]) => `<div><span>${n}</span><span class="b" style="width:${(p / 0.5 * 100).toFixed(1)}%;background:${c}"></span><span class="r">${(p * 100).toFixed(1)}%</span></div>`).join('');
+  const tracked = S.bac.cards.length;
+  $('predNote').textContent = tracked
+    ? `Based on the exact ${416 - tracked} cards left in the shoe. This is as sharp as a prediction can get.`
+    : `Tournament winner: ${champ.name}, ${IN ? pct2(IN.predictors[champ.name].rate) + ' right over ' + (IN.hands / 1e6).toFixed(1) + 'M hands' : 'from the exact odds'}. Track cards (Odds tab) to sharpen it.`;
+}
+
+let simTimer = 0;
+function renderBac() {
+  const b = S.bac, p = b.plan, ps = planState();
+  const o = shoeOdds();
+  renderPrediction(o);
+  const rec = CA.recommend(ps);
+  $('call').className = 'card call ' + rec.action;
+  if (rec.action === 'bet') $('callBig').innerHTML = `<span class="pB">Banker</span> $${rec.amt}`;
+  else $('callBig').textContent = rec.action === 'cashout' ? 'Cash out' : 'Walk away';
+  $('callWhy').textContent = rec.why;
+  if (!b.amtTouched && rec.action === 'bet') b.amt = rec.amt;
+
+  $('pnl').textContent = M(b.pnl); $('pnl').className = 'num ' + (b.pnl > 0 ? 'up' : b.pnl < 0 ? 'down' : '');
+  $('hands').textContent = b.hands.length; $('peak').textContent = M(b.peak);
+  $('floor').textContent = M(rec.floor); $('target').textContent = M(+p.target);
+  const lo = Math.min(+p.stop, b.pnl), hi = Math.max(+p.target, b.pnl), span = hi - lo || 1;
+  $('trackDot').style.left = ((b.pnl - lo) / span * 100) + '%';
+  $('trackFloor').style.left = ((rec.floor - lo) / span * 100) + '%';
+  $('endL').textContent = M(lo); $('endR').textContent = M(hi);
+
+  for (const k of ['B', 'P', 'T', 'X']) $('side' + k).setAttribute('aria-pressed', String((b.side || 'X') === k));
+  if (document.activeElement !== $('amt')) $('amt').value = b.amt;
+  $('amt').step = p.step;
+  $('chips').innerHTML = [5, 10, 20, 30, 50].map(v => `<button data-chip="${v}" aria-label="$${v}">${v}</button>`).join('') + (rec.action === 'bet' ? `<button class="use" data-chip="${rec.amt}" data-use="1">Use the call ($${rec.amt})</button>` : '');
+  $('b7wrap').hidden = p.table !== 'ez';
+
+  for (const [id, key] of PLAN) if (document.activeElement !== $(id)) $(id).value = p[key];
+
+  const shoeHands = b.hands.slice(b.shoeStart || 0).filter(h => h.res);
+  const cnt = { B: 0, P: 0, T: 0 }; for (const h of shoeHands) cnt[h.res]++;
+  $('tally').innerHTML = `<span class="pB">Banker ${cnt.B}</span><span class="pP">Player ${cnt.P}</span><span class="pT">Tie ${cnt.T}</span>`;
+  $('bead').innerHTML = shoeHands.map(h => `<span class="${h.res}">${h.res}</span>`).join('');
+  $('bead').scrollLeft = 1e6;
+  $('logBody').innerHTML = b.hands.slice(-60).reverse().map((h, i) => {
+    const n = b.hands.length - i;
+    if (h.adjust) return `<tr><td>${n}</td><td colspan="3">Total set by you</td><td class="r">${M(h.after)}</td></tr>`;
+    return `<tr><td>${n}</td><td>${h.side ? SIDE[h.side] + ' $' + h.amt : 'Sat out'}</td><td>${SIDE[h.res]}${h.b7 ? ' (3-card 7)' : ''}</td><td class="r ${h.win > 0 ? 'up' : h.win < 0 ? 'down' : ''}">${h.side ? M(h.win) : '–'}</td><td class="r">${M(h.after)}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="small">No hands yet. Pick your bet on Play, then tap who won.</td></tr>';
+
+  renderOdds(o);
+  renderPatterns();
+  renderTourney();
+  clearTimeout(simTimer);
+  if (rec.action !== 'bet') {
+    $('simLine').innerHTML = rec.action === 'cashout'
+      ? `<strong>Goal reached.</strong> Best play is to leave. Staying in? Raise your target on Plan and the call updates. Your lock keeps at least ${M(rec.floor)} safe.`
+      : '<strong>Plan says stop.</strong> Staying in anyway? Set a new stop-loss on Plan and the call sizes bets to it. Treat it as a fresh plan, not a comeback.';
+    return;
+  }
+  $('simLine').textContent = 'Working out your odds…';
+  simTimer = setTimeout(() => {
+    const r = CA.simulate(ps, 5000, 400);
+    $('simLine').innerHTML = `Chance this plan reaches ${M(+p.target)}: <strong>${Math.round(r.hit * 100)}%</strong> · hits your floor first: ${Math.round(r.stop * 100)}%` + (r.open > 0.02 ? ` · still going after 400 hands: ${Math.round(r.open * 100)}%` : '');
+  }, 30);
+}
+
+function renderOdds(o) {
+  const b = S.bac, rules = rulesOf(b.plan);
+  const bets = CA.bacBets(o, rules);
+  const worst = Math.max(...bets.map(x => -x.ev), 0.01);
+  $('oddsBody').innerHTML = bets.map(x => `<tr><td>${x.name}</td><td class="r">${(x.p * 100).toFixed(1)}%</td><td class="r ${x.ev > 0 ? 'pos' : ''}">${x.ev > 0 ? '+' : '−'}$${Math.abs(x.ev * 100).toFixed(2)}</td><td>${x.ev > 0 ? '<span class="pos">your edge</span>' : `<div class="bar" style="width:${Math.max(3, -x.ev / worst * 100).toFixed(0)}%"></div>`}</td></tr>`).join('');
+  const posBets = bets.filter(x => x.ev > 0);
+  const alert = posBets.length ? `<div class="alert">Side bet in your favour: ${posBets.map(x => x.name).join(', ')}. Small bet only: it's a long shot.</div>` : '';
+  $('shoeAlert').innerHTML = alert;
+  $('predNote').insertAdjacentHTML('beforeend', posBets.length ? ` ${posBets.map(x => x.name).join(', ')} is in your favour right now (see Odds).` : '');
+  $('shoeInfo').textContent = b.cards.length ? `${b.cards.length} cards tracked · ${((416 - b.cards.length) / 52).toFixed(1)} decks left` : 'Fresh shoe · no cards tracked';
+}
+
+function playHand(res) {
+  const b = S.bac, rules = rulesOf(b.plan);
+  const side = b.side === 'X' ? null : b.side;
+  const amt = side ? Math.max(0, +b.amt || 0) : 0;
+  const b7 = res === 'B' && rules.ez && $('b7').checked;
+  const win = CA.settle(side, amt, res, rules, b7);
+  b.pnl = Math.round((b.pnl + win) * 100) / 100;
+  b.peak = Math.max(b.peak, b.pnl);
+  b.hands.push({ side, amt, res, b7, win, after: b.pnl });
+  $('b7').checked = false;
+  b.amtTouched = false;
+  commit();
+  toast(side ? `${SIDE[res]} · ${M(win)} · session ${M(b.pnl)}` : `${SIDE[res]} · sat out`);
+}
+function undoHand() {
+  const b = S.bac; const h = b.hands.pop(); if (!h) return;
+  b.pnl = b.hands.length ? b.hands[b.hands.length - 1].after : (b.logBase || 0);
+  b.peak = b.hands.reduce((m, x) => Math.max(m, x.after), b.logPeak || 0);
+  if (b.shoeStart > b.hands.length) b.shoeStart = b.hands.length;
+  commit(); toast('Last hand removed');
+}
+
+// ---------- blackjack ----------
+const BJN = r => (r === 1 ? 'A' : r === 10 ? '10' : String(r));
+const ACT = { stand: 'Stand', hit: 'Hit', double: 'Double', split: 'Split', surrender: 'Surrender' };
+let bjTimer = 0;
+function bjShoe() { const j = S.bj, s = CA.bjShoe(j.rules.decks); for (const c of j.seen) s[c] = Math.max(0, s[c] - 1); return s; }
+function bjCount() { const j = S.bj; const rc = j.seen.reduce((a, c) => a + CA.HILO(c), 0); const dl = Math.max(0.25, (j.rules.decks * 52 - j.seen.length) / 52); return { rc, dl, tc: rc / dl }; }
+function renderBJ() {
+  const j = S.bj;
+  $('handP').innerHTML = j.player.map(c => `<span class="pc">${BJN(c)}</span>`).join('');
+  $('handD').innerHTML = j.up ? `<span class="pc">${BJN(j.up)}</span>` : '';
+  $('slotP').classList.toggle('on', !j.toDealer); $('slotD').classList.toggle('on', j.toDealer);
+  const c = bjCount();
+  $('bjRC').textContent = c.rc; $('bjTC').textContent = c.tc.toFixed(1); $('bjDL').textContent = c.dl.toFixed(1);
+  for (const [id, k, f] of [['rDecks', 'decks', v => v], ['rH17', 'h17', v => +v], ['rDas', 'das', v => +v], ['rSur', 'surrender', v => +v], ['rBJ', 'bjPays', v => v], ['rPeek', 'peek', v => +v]]) $(id).value = String(f(j.rules[k]));
+  $('bjEdge').textContent = `House edge with perfect play: about ${(CA.bjHouseEdge(j.rules) * 100).toFixed(2)}%. Each +1 true count is worth roughly +0.5% to you.`;
+  $('bjExtra').textContent = '';
+  if (j.player.length < 2 || !j.up) {
+    $('bjBig').textContent = j.player.length < 2 ? 'Your cards' : "Dealer's card";
+    $('bjWhy').textContent = j.player.length < 2 ? 'Tap your two cards below.' : "Now tap the dealer's upcard.";
+    $('bjBody').innerHTML = '<tr><td colspan="3" class="small">Every option appears here once the hand is in.</td></tr>';
+    return;
+  }
+  $('bjBig').textContent = 'Thinking…';
+  clearTimeout(bjTimer);
+  bjTimer = setTimeout(() => {
+    const res = CA.bjEvaluate(j.player, j.up, bjShoe(), j.rules), info = res.info;
+    const tot = `${info.soft ? 'Soft' : 'Hard'} ${info.v} vs ${BJN(j.up)}`;
+    if (info.bust) { $('bjBig').textContent = 'Bust'; $('bjWhy').textContent = tot + ' · tap Next hand'; $('bjBody').innerHTML = ''; return; }
+    if (info.natural) {
+      $('bjBig').textContent = 'Blackjack';
+      const keep = j.rules.bjPays * (1 - info.pBJ);
+      $('bjWhy').textContent = j.up === 1 ? (keep > 1 ? 'Decline even money: keeping the bet is worth more.' : 'Take even money.') : `Paid ${j.rules.bjPays === 1.5 ? '3 to 2' : '6 to 5'}.`;
+      $('bjBody').innerHTML = ''; return;
+    }
+    const best = res.options[0];
+    $('bjBig').textContent = ACT[best.a];
+    let why = tot;
+    if (j.seen.length) {
+      const base = CA.bjEvaluate(j.player, j.up, CA.bjShoe(j.rules.decks), j.rules).options[0];
+      why += base.a !== best.a ? ` · count play (basic strategy says ${ACT[base.a]})` : ' · basic strategy';
+    }
+    $('bjWhy').textContent = why;
+    $('bjBody').innerHTML = res.options.map(o => `<tr><td>${ACT[o.a]}</td><td class="r">${(o.ev * 100).toFixed(1)}%</td><td class="r">${o === best ? '<span class="pos">best</span>' : '−' + ((best.ev - o.ev) * 100).toFixed(1) + '%'}</td></tr>`).join('');
+    const ex = [];
+    if (info.dealer) ex.push(`Dealer busts ${(info.dealer[5] * 100).toFixed(0)}% from a ${BJN(j.up)}.`);
+    if (info.insurance !== null) ex.push(info.insurance > 0 ? 'Insurance: take it (the count makes it pay).' : 'Insurance: no.');
+    $('bjExtra').textContent = ex.join(' ');
+  }, 20);
+}
+function bjTap(r) {
+  const j = S.bj; j.hist = j.hist || [];
+  if (j.toDealer) { j.up = r; j.toDealer = false; j.hist.push('d'); }
+  else { j.player.push(r); j.hist.push('p'); if (j.player.length === 2 && !j.up) j.toDealer = true; }
+  commit();
+}
+
+// ---------- new slate ----------
+const SLATE = {
+  bac: [
+    ['shoe', 'New shoe', 'Clears the scoreboard and tracked cards. Keeps your money and plan.', ''],
+    ['total', 'Set my total', "Type your real session total if it doesn't match the app (for hands you didn't enter).", ''],
+    ['log', 'Clear hand log', 'Empties the hand log and scoreboard. Keeps your total, peak and plan.', ''],
+    ['session', 'New session', 'Resets your total to $0 and clears the hand log, scoreboard and cards. Keeps your plan settings.', 'danger'],
+  ],
+  bj: [
+    ['shuffle', 'Shuffle', 'Count back to 0 and clears the current hand. Keeps your table rules.', ''],
+  ],
+};
+function openSlate() {
+  $('dlgOpts').innerHTML = SLATE[S.tab].map(([k, t, d, cls]) => `<button class="opt ${cls}" data-slate="${k}"><strong>${t}</strong><span>${d}</span></button>`).join('');
+  $('dlg').hidden = false;
+  $('dlgOpts').querySelector('button')?.focus();
+}
+function doSlate(k) {
+  const b = S.bac;
+  if (k === 'total') {
+    $('dlgOpts').innerHTML = `<div class="tot"><input id="totIn" type="number" inputmode="decimal" step="0.5" value="${b.pnl}" aria-label="Session total"><button id="totSave" class="btn gold">Save</button></div>`;
+    $('totIn').focus(); $('totIn').select();
+    $('totSave').onclick = () => { const v = parseFloat($('totIn').value); if (!Number.isFinite(v)) return;
+      b.adjust = Math.round(((b.adjust || 0) + v - b.pnl) * 100) / 100; b.pnl = v; b.peak = Math.max(b.peak, v);
+      b.hands.push({ side: null, amt: 0, res: null, adjust: true, win: 0, after: v });
+      $('dlg').hidden = true; commit(); toast('Total set to ' + M(v)); };
+    return;
+  }
+  if (k === 'shoe') { b.shoeStart = b.hands.length; b.cards = []; toast('New shoe. Money and plan kept.'); }
+  if (k === 'log') { b.logBase = b.pnl; b.logPeak = b.peak; b.hands = []; b.shoeStart = 0; toast('Hand log cleared. Total kept.'); }
+  if (k === 'session') { const plan = b.plan; S.bac = { ...structuredClone(DEF.bac), plan }; toast('New session at $0.'); }
+  if (k === 'shuffle') { Object.assign(S.bj, { seen: [], player: [], up: null, toDealer: false, hist: [] }); toast('Shuffled. Count is 0.'); }
+  $('dlg').hidden = true;
+  commit();
+}
+
+// ---------- shared ----------
+const PLAN = [['mode', 'mode'], ['fTarget', 'target'], ['fStop', 'stop'], ['fLock', 'lockPct'], ['fBase', 'base'], ['fMax', 'max'], ['fMin', 'min'], ['fStep', 'step'], ['fTable', 'table'], ['fTie', 'tie']];
+function render() {
+  const bac = S.tab === 'bac';
+  $('view-bac').hidden = !bac; $('view-bj').hidden = bac;
+  $('tab-bac').setAttribute('aria-selected', String(bac)); $('tab-bj').setAttribute('aria-selected', String(!bac));
+  const cur = S.view[S.tab];
+  for (const [id] of NAVS[S.tab]) $(id).hidden = id !== cur;
+  const nav = NAVS[S.tab];
+  $('navBar').style.gridTemplateColumns = `repeat(${nav.length},minmax(0,1fr))`;
+  $('navBar').innerHTML = nav.map(([id, label, ic]) => `<button data-view="${id}" ${id === cur ? 'aria-current="page"' : ''}>${ICON[ic]}${label}</button>`).join('');
+  if (bac) renderBac(); else renderBJ();
+}
+function commit() { save(); render(); }
+
+function bind() {
+  $('tab-bac').onclick = () => { S.tab = 'bac'; commit(); };
+  $('tab-bj').onclick = () => { S.tab = 'bj'; commit(); };
+  $('navBar').onclick = e => { const v = e.target.closest('button')?.dataset.view; if (!v) return; S.view[S.tab] = v; commit(); scrollTo(0, 0); };
+  $('slateBtn').onclick = openSlate;
+  $('dlgCancel').onclick = () => { $('dlg').hidden = true; };
+  $('dlg').onclick = e => { if (e.target === $('dlg')) $('dlg').hidden = true; };
+  $('dlgOpts').onclick = e => { const k = e.target.closest('button')?.dataset.slate; if (k) doSlate(k); };
+  addEventListener('keydown', e => { if (e.key === 'Escape') $('dlg').hidden = true; });
+
+  for (const k of ['B', 'P', 'T', 'X']) $('side' + k).onclick = () => { S.bac.side = k; commit(); };
+  const stepAmt = d => { const st = +S.bac.plan.step || 5; S.bac.amt = Math.max(0, (+S.bac.amt || 0) + d * st); S.bac.amtTouched = true; commit(); };
+  $('amtDn').onclick = () => stepAmt(-1); $('amtUp').onclick = () => stepAmt(1);
+  $('amt').oninput = e => { S.bac.amt = +e.target.value || 0; S.bac.amtTouched = true; save(); };
+  $('chips').onclick = e => { const btn = e.target.closest('button'); if (!btn) return; S.bac.amt = +btn.dataset.chip; S.bac.amtTouched = !btn.dataset.use; if (S.bac.side === 'X') S.bac.side = 'B'; commit(); };
+  $('resP').onclick = () => playHand('P'); $('resT').onclick = () => playHand('T'); $('resB').onclick = () => playHand('B');
+  $('undo').onclick = undoHand;
+  for (const [id, key] of PLAN) $(id).onchange = e => { const v = e.target.value; S.bac.plan[key] = /mode|table/.test(key) ? v : +v; S.bac.amtTouched = false; commit(); };
+  $('bacPad').innerHTML = RANKS.map((r, i) => `<button data-r="${i + 1}" class="${i % 2 ? 'red' : ''}">${r}</button>`).join('');
+  $('bacPad').onclick = e => { const r = +e.target.closest('button')?.dataset.r; if (!r || S.bac.cards.length >= 416) return; S.bac.cards.push(r); commit(); };
+  $('bacUndoCard').onclick = () => { S.bac.cards.pop(); commit(); };
+
+  const bjR = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  $('bjPad').innerHTML = bjR.map(r => `<button data-r="${r}">${BJN(r)}</button>`).join('');
+  $('bjSeenPad').innerHTML = $('bjPad').innerHTML;
+  $('bjPad').onclick = e => { const r = +e.target.closest('button')?.dataset.r; if (r) bjTap(r); };
+  $('bjSeenPad').onclick = e => { const r = +e.target.closest('button')?.dataset.r; if (!r) return; S.bj.seen.push(r); commit(); };
+  $('bjSeenUndo').onclick = () => { S.bj.seen.pop(); commit(); };
+  $('bjDealer').onclick = () => { S.bj.toDealer = true; commit(); };
+  $('bjBack').onclick = () => { const j = S.bj; const last = (j.hist || []).pop(); if (last === 'd') { j.up = null; j.toDealer = true; } else if (last === 'p') { j.player.pop(); j.toDealer = false; } commit(); };
+  $('bjNext').onclick = () => { const j = S.bj; if (j.player.length) j.seen.push(...j.player); if (j.up) j.seen.push(j.up); Object.assign(j, { player: [], up: null, toDealer: false, hist: [] }); commit(); };
+  const rMap = { rDecks: ['decks', v => +v], rH17: ['h17', v => v === '1'], rDas: ['das', v => v === '1'], rSur: ['surrender', v => v === '1'], rBJ: ['bjPays', v => +v], rPeek: ['peek', v => v === '1'] };
+  for (const [id, [k, f]] of Object.entries(rMap)) $(id).onchange = e => { S.bj.rules[k] = f(e.target.value); commit(); };
+}
+
+function start(d) { load(d); bind(); render(); window.claude?.hot?.snapshot?.(() => S); }
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
