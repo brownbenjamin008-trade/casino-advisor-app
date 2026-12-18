@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#072a1d"/>
+  <circle cx="256" cy="256" r="196" fill="#0d3a29" stroke="#e2c27a" stroke-width="10"/>
+  <g transform="rotate(-12 256 256)">
+    <rect x="150" y="126" width="168" height="236" rx="20" fill="#fbfaf5"/>
+    <text x="178" y="196" font-family="Arial, sans-serif" font-weight="700" font-size="64" fill="#c8202f">B</text>
+  </g>
+  <g transform="rotate(10 256 256)">
+    <rect x="214" y="162" width="168" height="236" rx="20" fill="#fbfaf5" stroke="#072a1d" stroke-width="4"/>
+    <text x="242" y="232" font-family="Arial, sans-serif" font-weight="700" font-size="64" fill="#1d4fa8">P</text>
+    <circle cx="298" cy="312" r="34" fill="#d33343"/>
+  </g>
+</svg>

@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Casino advisor</title>
 <meta name="claude:search" content="A table-side advisor for baccarat and blackjack in a dark green casino style. Each hand shows the prediction (most likely winner with exact odds) and the recommended bet; you tap the result and it keeps the session profit and loss, stop-loss, profit lock and target. Tabs for plan, odds and history; a blackjack mode gives the best move with card counting. Like a betting tracker, scorecard and strategy calculator in one.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#072a1d">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Advisor">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -126,6 +134,13 @@ nav button[aria-current=page]{color:var(--gold)}
 .opt span{color:var(--mute);font-size:14px}
 .opt.danger strong{color:var(--bad)}
 .toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--gold);color:#1b1505;font-weight:700;padding:10px 16px;border-radius:12px;z-index:11}
+.pmini{font-size:15px;margin:2px 0 4px}.pmini strong{color:#ff7b86}.pmini.P strong{color:#86b4ff}
+.betedit{margin-top:6px;border-top:1px solid var(--edge);padding-top:4px}
+.betedit summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;cursor:pointer}
+.betedit summary::-webkit-details-marker{display:none}
+.betedit .chg{color:var(--gold);font-weight:700;border:1px solid var(--gold);border-radius:10px;padding:6px 12px}
+.betedit[open] .chg{background:var(--gold);color:#1b1505}
+@media(max-height:760px){.sess{padding:12px 16px}.sess .num{font-size:32px}.call .big{font-size:38px}.felt button{min-height:72px}.call .why{display:none}}
 .b10{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px;min-height:26px}
 .b10 span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff}
 .b10 .B{background:var(--red)}.b10 .P{background:var(--blue)}.b10 .T{background:var(--green)}
@@ -150,7 +165,7 @@ nav button[aria-current=page]{color:var(--gold)}
 <div id="view-bac">
   <!-- PLAY -->
   <section id="bac-play" class="view">
-    <div class="card">
+    <div class="card sess">
       <div class="strip">
         <div><div class="lbl">Session</div><div id="pnl" class="num">$0</div></div>
         <div class="meta">Hands <span id="hands">0</span> · peak <span id="peak">$0</span><br>Floor <span id="floor">-$100</span> · target <span id="target">+$100</span></div>
@@ -159,38 +174,16 @@ nav button[aria-current=page]{color:var(--gold)}
       <div class="ends"><span id="endL">-$100</span><span id="endR">+$100</span></div>
     </div>
 
-    <div class="card">
-      <div class="pred">
-        <div><div class="lbl">Prediction</div><div id="predBig" class="big pB">Banker</div><div id="predSub" class="small">50.7% when it isn't a tie</div></div>
-        <div id="predBars" class="bars"></div>
-      </div>
-      <p id="predNote" class="small" style="margin:10px 0 0"></p>
-    </div>
-
-</div>
-
     <div id="call" class="card call">
       <div class="lbl">Your bet</div>
       <div id="callBig" class="big">Banker $10</div>
+      <div id="predMini" class="pmini"></div>
       <div id="callWhy" class="why">Flat base bet. Lowest house edge on the table.</div>
       <div id="simLine" class="chance small"></div>
     </div>
 
     <div class="card">
-      <div class="lbl" style="margin-bottom:6px">What you actually bet</div>
-      <div class="seg" role="group" aria-label="Your bet">
-        <button id="sideB" aria-pressed="true">Banker</button>
-        <button id="sideP" aria-pressed="false">Player</button>
-        <button id="sideT" aria-pressed="false">Tie</button>
-        <button id="sideX" aria-pressed="false">Sit out</button>
-      </div>
-      <div class="amtrow">
-        <button id="amtDn" aria-label="Lower bet">−</button>
-        <input id="amt" type="number" inputmode="decimal" min="0" step="5" value="10" aria-label="Bet amount">
-        <button id="amtUp" aria-label="Raise bet">+</button>
-      </div>
-      <div class="chips" id="chips"></div>
-      <div class="lbl" style="margin-top:14px">Who won?</div>
+      <div class="lbl">Who won?</div>
       <div class="felt">
         <button id="resP" class="P">PLAYER</button>
         <button id="resT" class="T">TIE</button>
@@ -200,6 +193,29 @@ nav button[aria-current=page]{color:var(--gold)}
         <label class="ck" id="b7wrap" hidden><input id="b7" type="checkbox"> Banker won with a 3-card 7</label>
         <button id="undo" class="btn">Undo last hand</button>
       </div>
+      <details id="betEdit" class="betedit">
+        <summary><span>You're betting <strong id="betSum">Banker $10</strong></span><span class="chg">Change</span></summary>
+        <div class="seg" role="group" aria-label="Your bet" style="margin-top:10px">
+          <button id="sideB" aria-pressed="true">Banker</button>
+          <button id="sideP" aria-pressed="false">Player</button>
+          <button id="sideT" aria-pressed="false">Tie</button>
+          <button id="sideX" aria-pressed="false">Sit out</button>
+        </div>
+        <div class="amtrow">
+          <button id="amtDn" aria-label="Lower bet">−</button>
+          <input id="amt" type="number" inputmode="decimal" min="0" step="5" value="10" aria-label="Bet amount">
+          <button id="amtUp" aria-label="Raise bet">+</button>
+        </div>
+        <div class="chips" id="chips"></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="pred">
+        <div><div class="lbl">Prediction</div><div id="predBig" class="big pB">Banker</div><div id="predSub" class="small">50.7% when it isn't a tie</div></div>
+        <div id="predBars" class="bars"></div>
+      </div>
+      <p id="predNote" class="small" style="margin:10px 0 0"></p>
     </div>
 
     <div class="card">
@@ -462,6 +478,8 @@ function renderPrediction(o) {
   let pick = o.banker >= o.player ? 'B' : 'P';
   if (champ.beat && !S.bac.cards.length) { const c = CA.PATTERNS[champ.name]?.(shoeHist()); if (c) pick = c; }
   const big = $('predBig'); big.textContent = SIDE[pick]; big.className = 'big p' + pick;
+  const mini = $('predMini'); mini.className = 'pmini ' + pick;
+  mini.innerHTML = `Prediction: <strong>${SIDE[pick]}</strong> · B ${(o.banker * 100).toFixed(1)}% · P ${(o.player * 100).toFixed(1)}% · T ${(o.tie * 100).toFixed(1)}%`;
   const decided = pick === 'B' ? o.banker / (o.banker + o.player) : o.player / (o.banker + o.player);
   $('predSub').textContent = `${(decided * 100).toFixed(1)}% when it isn't a tie`;
   const rows = [['B', 'Banker', o.banker, 'var(--red)'], ['P', 'Player', o.player, 'var(--blue)'], ['T', 'Tie', o.tie, 'var(--green)']];
@@ -493,6 +511,7 @@ function renderBac() {
   $('endL').textContent = M(lo); $('endR').textContent = M(hi);
 
   for (const k of ['B', 'P', 'T', 'X']) $('side' + k).setAttribute('aria-pressed', String((b.side || 'X') === k));
+  $('betSum').textContent = b.side === 'X' ? 'nothing (sitting out)' : `${SIDE[b.side]} $${b.amt}`;
   if (document.activeElement !== $('amt')) $('amt').value = b.amt;
   $('amt').step = p.step;
   $('chips').innerHTML = [5, 10, 20, 30, 50].map(v => `<button data-chip="${v}" aria-label="$${v}">${v}</button>`).join('') + (rec.action === 'bet' ? `<button class="use" data-chip="${rec.amt}" data-use="1">Use the call ($${rec.amt})</button>` : '');
@@ -704,6 +723,8 @@ function bind() {
   for (const [id, [k, f]] of Object.entries(rMap)) $(id).onchange = e => { S.bj.rules[k] = f(e.target.value); commit(); };
 }
 
+// Offline + home-screen install where the host allows service workers (refused in sandboxed viewers).
+if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {} }
 function start(d) { load(d); bind(); render(); window.claude?.hot?.snapshot?.(() => S); }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 }
