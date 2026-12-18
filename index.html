@@ -141,6 +141,11 @@ nav button[aria-current=page]{color:var(--gold)}
 .betedit .chg{color:var(--gold);font-weight:700;border:1px solid var(--gold);border-radius:10px;padding:6px 12px}
 .betedit[open] .chg{background:var(--gold);color:#1b1505}
 @media(max-height:760px){.sess{padding:12px 16px}.sess .num{font-size:32px}.call .big{font-size:38px}.felt button{min-height:72px}.call .why{display:none}}
+.presets{display:grid;gap:10px}
+.preset{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--surf2)}
+.preset .t{font-weight:700;font-size:17px}.preset .p{grid-row:span 2;align-self:center;font-family:"Barlow Condensed",sans-serif;font-size:30px;font-weight:700;color:var(--good)}
+.preset .d{font-size:14px;color:var(--mute)}.preset .tag{color:var(--gold);font-weight:700}
+.preset[aria-pressed=true]{border:2px solid var(--gold)}
 .b10{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px;min-height:26px}
 .b10 span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff}
 .b10 .B{background:var(--red)}.b10 .P{background:var(--blue)}.b10 .T{background:var(--green)}
@@ -232,6 +237,11 @@ nav button[aria-current=page]{color:var(--gold)}
 
   <!-- PLAN -->
   <section id="bac-plan" class="view" hidden>
+    <div class="card">
+      <h2>Pick a strategy</h2>
+      <p class="small" style="margin-top:0">One tap sets everything. Success = chance of hitting the win goal before the stop-loss, from 20,000 simulated sessions each, betting Banker.</p>
+      <div id="presets" class="presets"></div>
+    </div>
     <div class="card">
       <h2>Your plan</h2>
       <div class="fields">
@@ -373,8 +383,8 @@ nav button[aria-current=page]{color:var(--gold)}
 </div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="engine.js"></script>
-<script src="intel.js"></script>
+<script src="engine.js?v=mxseax6m"></script>
+<script src="intel.js?v=mxseax6m"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -458,6 +468,22 @@ function renderPatterns() {
     ? `${nP} of ${calls.length} patterns say Player right now. Across ${(IN.hands / 1e6).toFixed(1)}M test hands, none was right more often than betting Banker every time.`
     : 'Patterns need a few results before they call anything.';
 }
+const PRESETS = [
+  [50, 100, 'Win $50, risk $100', 'Recommended first strategy'],
+  [25, 50, 'Win $25, risk $50', 'Smallest stakes'],
+  [100, 100, 'Win $100, risk $100', 'Coin flip'],
+  [100, 200, 'Win $100, risk $200', 'Bigger bets'],
+];
+function renderPresets() {
+  if (!IN?.presets) { $('presets').innerHTML = ''; return; }
+  const p = S.bac.plan;
+  $('presets').innerHTML = PRESETS.map(([t, st, label, tag]) => {
+    const r = IN.presets.find(x => x.target === t && x.stop === -st); if (!r) return '';
+    const on = p.mode === 'target' && +p.target === t && +p.stop === -st;
+    return `<button class="preset" data-t="${t}" data-s="${st}" aria-pressed="${on}"><span class="t">${label}</span><span class="p">${Math.round(r.bold.success * 100)}%</span><span class="d">${tag ? `<span class="tag">${tag}</span> · ` : ''}bold play, about ${Math.round(r.bold.hands)} hands, biggest bet $${Math.round(r.bold.big)}. Flat $10 bets: ${Math.round(r.flat.success * 100)}%.</span></button>`;
+  }).join('');
+}
+
 function renderTourney() {
   if (!IN) return;
   $('tourMeta').textContent = `${IN.shoes.toLocaleString()} real-rule 8-deck shoes, ${IN.hands.toLocaleString()} hands, tested on hands the pattern models never trained on. Ties left out. Winner (bold) = beats Always Banker by more than luck, or Banker if nothing does. Rows whose ranges overlap are a statistical tie: the pattern models tie Banker because they almost always pick Banker.`;
@@ -533,6 +559,7 @@ function renderBac() {
   renderOdds(o);
   renderPatterns();
   renderTourney();
+  renderPresets();
   clearTimeout(simTimer);
   if (rec.action !== 'bet') {
     $('simLine').innerHTML = rec.action === 'cashout'
@@ -705,6 +732,11 @@ function bind() {
   $('chips').onclick = e => { const btn = e.target.closest('button'); if (!btn) return; S.bac.amt = +btn.dataset.chip; S.bac.amtTouched = !btn.dataset.use; if (S.bac.side === 'X') S.bac.side = 'B'; commit(); };
   $('resP').onclick = () => playHand('P'); $('resT').onclick = () => playHand('T'); $('resB').onclick = () => playHand('B');
   $('undo').onclick = undoHand;
+  $('presets').onclick = e => { const btn = e.target.closest('button'); if (!btn) return;
+    const t = +btn.dataset.t, st = +btn.dataset.s;
+    Object.assign(S.bac.plan, { mode: 'target', target: t, stop: -st, lockPct: 0, min: 5, step: 5, max: Math.max(+S.bac.plan.max, st) });
+    S.bac.amtTouched = false; S.view.bac = 'bac-play'; commit(); scrollTo(0, 0);
+    toast(`Strategy set: win $${t} before losing $${st}. Follow the call.`); };
   for (const [id, key] of PLAN) $(id).onchange = e => { const v = e.target.value; S.bac.plan[key] = /mode|table/.test(key) ? v : +v; S.bac.amtTouched = false; commit(); };
   $('bacPad').innerHTML = RANKS.map((r, i) => `<button data-r="${i + 1}" class="${i % 2 ? 'red' : ''}">${r}</button>`).join('');
   $('bacPad').onclick = e => { const r = +e.target.closest('button')?.dataset.r; if (!r || S.bac.cards.length >= 416) return; S.bac.cards.push(r); commit(); };
