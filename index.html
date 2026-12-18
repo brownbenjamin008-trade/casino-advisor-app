@@ -383,8 +383,8 @@ nav button[aria-current=page]{color:var(--gold)}
 </div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="engine.js?v=mxseax6m"></script>
-<script src="intel.js?v=mxseax6m"></script>
+<script src="engine.js?v=mxseo6hs"></script>
+<script src="intel.js?v=mxseo6hs"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -470,6 +470,7 @@ function renderPatterns() {
 }
 const PRESETS = [
   [50, 100, 'Win $50, risk $100', 'Recommended first strategy'],
+  [50, 200, 'Win $50, risk $200', 'Wins most often'],
   [25, 50, 'Win $25, risk $50', 'Smallest stakes'],
   [100, 100, 'Win $100, risk $100', 'Coin flip'],
   [100, 200, 'Win $100, risk $200', 'Bigger bets'],
@@ -480,7 +481,7 @@ function renderPresets() {
   $('presets').innerHTML = PRESETS.map(([t, st, label, tag]) => {
     const r = IN.presets.find(x => x.target === t && x.stop === -st); if (!r) return '';
     const on = p.mode === 'target' && +p.target === t && +p.stop === -st;
-    return `<button class="preset" data-t="${t}" data-s="${st}" aria-pressed="${on}"><span class="t">${label}</span><span class="p">${Math.round(r.bold.success * 100)}%</span><span class="d">${tag ? `<span class="tag">${tag}</span> · ` : ''}bold play, about ${Math.round(r.bold.hands)} hands, biggest bet $${Math.round(r.bold.big)}. Flat $10 bets: ${Math.round(r.flat.success * 100)}%.</span></button>`;
+    return `<button class="preset" data-t="${t}" data-s="${st}" aria-pressed="${on}"><span class="t">${label}</span><span class="p">${Math.round(r.bold.success * 100)}%</span><span class="d">${tag ? `<span class="tag">${tag}</span> · ` : ''}bold play, about ${Math.round(r.bold.hands)} hands, biggest bet $${Math.round(Math.min(r.bold.big, +p.max || 100))}. Flat $10 bets: ${Math.round(r.flat.success * 100)}%.</span></button>`;
   }).join('');
 }
 
@@ -734,7 +735,7 @@ function bind() {
   $('undo').onclick = undoHand;
   $('presets').onclick = e => { const btn = e.target.closest('button'); if (!btn) return;
     const t = +btn.dataset.t, st = +btn.dataset.s;
-    Object.assign(S.bac.plan, { mode: 'target', target: t, stop: -st, lockPct: 0, min: 5, step: 5, max: Math.max(+S.bac.plan.max, st) });
+    Object.assign(S.bac.plan, { mode: 'target', target: t, stop: -st, lockPct: 0, min: 5, step: 5, max: +S.bac.plan.max || 100 });
     S.bac.amtTouched = false; S.view.bac = 'bac-play'; commit(); scrollTo(0, 0);
     toast(`Strategy set: win $${t} before losing $${st}. Follow the call.`); };
   for (const [id, key] of PLAN) $(id).onchange = e => { const v = e.target.value; S.bac.plan[key] = /mode|table/.test(key) ? v : +v; S.bac.amtTouched = false; commit(); };
