@@ -146,6 +146,8 @@ nav button[aria-current=page]{color:var(--gold)}
 .preset .t{font-weight:700;font-size:17px}.preset .p{grid-row:span 2;align-self:center;font-family:"Barlow Condensed",sans-serif;font-size:30px;font-weight:700;color:var(--good)}
 .preset .d{font-size:14px;color:var(--mute)}.preset .tag{color:var(--gold);font-weight:700}
 .preset[aria-pressed=true]{border:2px solid var(--gold)}
+.over{margin-top:10px;display:grid;gap:8px}.over p{margin:0;font-weight:600}
+.felt button:disabled{opacity:.35}
 .b10{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px;min-height:26px}
 .b10 span{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff}
 .b10 .B{background:var(--red)}.b10 .P{background:var(--blue)}.b10 .T{background:var(--green)}
@@ -185,6 +187,11 @@ nav button[aria-current=page]{color:var(--gold)}
       <div id="predMini" class="pmini"></div>
       <div id="callWhy" class="why">Flat base bet. Lowest house edge on the table.</div>
       <div id="simLine" class="chance small"></div>
+      <div id="overBox" class="over" hidden>
+        <p id="overMsg"></p>
+        <button id="endSess" class="btn gold">End session and save result</button>
+        <button id="keepGoing" class="btn">I kept playing anyway</button>
+      </div>
     </div>
 
     <div class="card">
@@ -241,6 +248,15 @@ nav button[aria-current=page]{color:var(--gold)}
       <h2>Pick a strategy</h2>
       <p class="small" style="margin-top:0">One tap sets everything. Success = chance of hitting the win goal before the stop-loss, from 20,000 simulated sessions each, betting Banker.</p>
       <div id="presets" class="presets"></div>
+      <p class="small" style="margin:10px 0 0"><strong>Table tip:</strong> a no-commission (EZ) table adds about 1 point to every plan (up to 3 on small goals). If you find one, set Table to "No commission" below.</p>
+    </div>
+    <div class="card">
+      <h2>Your real record</h2>
+      <p id="recSum" class="small" style="margin-top:0"></p>
+      <div class="scroll"><table>
+        <thead><tr><th>Date</th><th>Plan</th><th class="r">Result</th><th>Goal hit</th></tr></thead>
+        <tbody id="recBody"></tbody>
+      </table></div>
     </div>
     <div class="card">
       <h2>Your plan</h2>
@@ -383,8 +399,8 @@ nav button[aria-current=page]{color:var(--gold)}
 </div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="engine.js?v=mxseo6hs"></script>
-<script src="intel.js?v=mxseo6hs"></script>
+<script src="engine.js?v=mxsew1b1"></script>
+<script src="intel.js?v=mxsew1b1"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -405,6 +421,7 @@ const NAVS = {
 const DEF = {
   tab: 'bac', view: { bac: 'bac-play', bj: 'bj-play' },
   bac: { pnl: 0, peak: 0, hands: [], shoeStart: 0, side: 'B', amt: 10, amtTouched: false, cards: [], plan: { mode: 'grind', target: 100, stop: -100, lockPct: 50, base: 10, max: 100, min: 5, step: 5, table: 'comm', tie: 8 } },
+  record: [],
   bj: { player: [], up: null, toDealer: false, hist: [], seen: [], rules: { decks: 6, h17: true, das: true, surrender: true, bjPays: 1.5, peek: true, hitSplitAces: false } },
 };
 let S;
@@ -416,6 +433,7 @@ function load(d) {
   if (src) {
     S.tab = src.tab || 'bac'; S.view = { ...DEF.view, ...(src.view || {}) };
     Object.assign(S.bac, src.bac || {}); S.bac.plan = { ...DEF.bac.plan, ...(src.bac?.plan || {}) };
+    S.record = Array.isArray(src.record) ? src.record : [];
     Object.assign(S.bj, src.bj || {}); S.bj.rules = { ...DEF.bj.rules, ...(src.bj?.rules || {}) };
   }
 }
@@ -527,6 +545,11 @@ function renderBac() {
   if (rec.action === 'bet') $('callBig').innerHTML = `<span class="pB">Banker</span> $${rec.amt}`;
   else $('callBig').textContent = rec.action === 'cashout' ? 'Cash out' : 'Walk away';
   $('callWhy').textContent = rec.why;
+  const over = rec.action !== 'bet' && b.hands.some(h => h.res) && !b.overridden;
+  $('overBox').hidden = !over;
+  if (over) $('overMsg').textContent = rec.action === 'cashout' ? `Goal reached at ${M(b.pnl)}. Take the win and leave the table.` : `Stop reached at ${M(b.pnl)}. The plan is done; chasing it is how the $200 went.`;
+  for (const k of ['P', 'T', 'B']) $('res' + k).disabled = over;
+  renderRecord();
   if (!b.amtTouched && rec.action === 'bet') b.amt = rec.amt;
 
   $('pnl').textContent = M(b.pnl); $('pnl').className = 'num ' + (b.pnl > 0 ? 'up' : b.pnl < 0 ? 'down' : '');
@@ -585,6 +608,25 @@ function renderOdds(o) {
   $('shoeAlert').innerHTML = alert;
   $('predNote').insertAdjacentHTML('beforeend', posBets.length ? ` ${posBets.map(x => x.name).join(', ')} is in your favour right now (see Odds).` : '');
   $('shoeInfo').textContent = b.cards.length ? `${b.cards.length} cards tracked · ${((416 - b.cards.length) / 52).toFixed(1)} decks left` : 'Fresh shoe · no cards tracked';
+}
+
+function presetRate(p) {
+  const r = p.mode === 'target' && IN?.presets?.find(x => x.target === +p.target && x.stop === +p.stop);
+  return r ? (p.table === 'ez' ? null : r.bold.success) : null;
+}
+function endSession() {
+  const b = S.bac, p = b.plan;
+  if (b.hands.some(h => h.res)) S.record.push({ date: new Date().toLocaleDateString('en-CA'), target: +p.target, stop: +p.stop, mode: p.mode,
+    result: b.pnl, hit: b.pnl >= +p.target, hands: b.hands.filter(h => h.res).length, expected: presetRate(p) });
+  S.bac = { ...structuredClone(DEF.bac), plan: p };
+}
+function renderRecord() {
+  const r = S.record;
+  if (!r.length) { $('recSum').textContent = 'No finished sessions yet. When a session ends, tap "End session and save result" and it shows up here, so you can see whether the plan works for you with real money.'; $('recBody').innerHTML = ''; return; }
+  const hits = r.filter(x => x.hit).length, net = r.reduce((a, x) => a + x.result, 0);
+  const exp = r.filter(x => x.expected != null), expAvg = exp.length ? exp.reduce((a, x) => a + x.expected, 0) / exp.length : null;
+  $('recSum').innerHTML = `Goal hit in <strong>${hits} of ${r.length}</strong> sessions (${Math.round(hits / r.length * 100)}%)${expAvg != null ? `; the simulation expects about ${Math.round(expAvg * 100)}% for your plans` : ''}. Net <strong class="${net >= 0 ? 'up' : 'down'}">${M(Math.round(net * 100) / 100)}</strong>.${r.length < 20 ? ' Under 20 sessions this is mostly luck; judge the plan after 20 or more.' : ''}`;
+  $('recBody').innerHTML = r.slice(-30).reverse().map(x => `<tr><td>${x.date}</td><td>+$${x.target} / -$${-x.stop}${x.mode === 'target' ? ' bold' : ' flat'}</td><td class="r ${x.result >= 0 ? 'up' : 'down'}">${M(x.result)}</td><td>${x.hit ? 'Yes' : 'No'}</td></tr>`).join('');
 }
 
 function playHand(res) {
@@ -695,7 +737,7 @@ function doSlate(k) {
   }
   if (k === 'shoe') { b.shoeStart = b.hands.length; b.cards = []; toast('New shoe. Money and plan kept.'); }
   if (k === 'log') { b.logBase = b.pnl; b.logPeak = b.peak; b.hands = []; b.shoeStart = 0; toast('Hand log cleared. Total kept.'); }
-  if (k === 'session') { const plan = b.plan; S.bac = { ...structuredClone(DEF.bac), plan }; toast('New session at $0.'); }
+  if (k === 'session') { endSession(); toast('New session at $0. Last one saved to your record (Plan tab).'); }
   if (k === 'shuffle') { Object.assign(S.bj, { seen: [], player: [], up: null, toDealer: false, hist: [] }); toast('Shuffled. Count is 0.'); }
   $('dlg').hidden = true;
   commit();
@@ -733,6 +775,8 @@ function bind() {
   $('chips').onclick = e => { const btn = e.target.closest('button'); if (!btn) return; S.bac.amt = +btn.dataset.chip; S.bac.amtTouched = !btn.dataset.use; if (S.bac.side === 'X') S.bac.side = 'B'; commit(); };
   $('resP').onclick = () => playHand('P'); $('resT').onclick = () => playHand('T'); $('resB').onclick = () => playHand('B');
   $('undo').onclick = undoHand;
+  $('endSess').onclick = () => { endSession(); commit(); scrollTo(0, 0); toast('Saved to your record. New session at $0.'); };
+  $('keepGoing').onclick = () => { S.bac.overridden = true; commit(); toast('Unlocked. Log the hands so your total stays right.'); };
   $('presets').onclick = e => { const btn = e.target.closest('button'); if (!btn) return;
     const t = +btn.dataset.t, st = +btn.dataset.s;
     Object.assign(S.bac.plan, { mode: 'target', target: t, stop: -st, lockPct: 0, min: 5, step: 5, max: +S.bac.plan.max || 100 });
