@@ -251,6 +251,17 @@ nav button[aria-current=page]{color:var(--gold)}
       <p class="small" style="margin:10px 0 0"><strong>Table tip:</strong> a no-commission (EZ) table adds about 1 point to every plan (up to 3 on small goals). If you find one, set Table to "No commission" below.</p>
     </div>
     <div class="card">
+      <h2>Legends tournament</h2>
+      <p id="legMeta" class="small" style="margin-top:0"></p>
+      <div id="legChamp" class="preset" style="display:block"></div>
+      <button id="legUse" class="btn" style="margin-top:10px;width:100%">Use the champion: win $50 before losing $100, EZ table</button>
+      <h3 style="margin:14px 0 6px">Bracket</h3>
+      <div id="legBracket" class="small"></div>
+      <h3 style="margin:14px 0 6px">How each legend played</h3>
+      <div class="scroll"><table><thead><tr><th>Player</th><th>Style</th><th class="r">Avg hit</th></tr></thead><tbody id="legBody"></tbody></table></div>
+      <p id="legIvey" class="small"></p>
+    </div>
+    <div class="card">
       <h2>Your real record</h2>
       <p id="recSum" class="small" style="margin-top:0"></p>
       <div class="scroll"><table>
@@ -399,8 +410,8 @@ nav button[aria-current=page]{color:var(--gold)}
 </div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="engine.js?v=mxsew1b1"></script>
-<script src="intel.js?v=mxsew1b1"></script>
+<script src="engine.js?v=mxviekdg"></script>
+<script src="intel.js?v=mxviekdg"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -503,6 +514,16 @@ function renderPresets() {
   }).join('');
 }
 
+function renderLegends() {
+  const L = IN?.legends; if (!L) return;
+  const pctL = x => Math.round(x * 100) + '%';
+  $('legMeta').textContent = `Famous players' styles turned into exact betting rules, tuned in a research loop, then knocked out head to head on identical shoes. ${L.sessions.toLocaleString()} sessions per goal per match.`;
+  $('legChamp').innerHTML = `<span class="t">Champion: ${L.champion.name}</span><span class="d" style="display:block">${L.champion.rs.map(r => `+$${r.target} before -$${r.stop}: <b>${pctL(r.success)}</b>`).join(' · ')}. Bet Banker, size each bet so one win reaches your goal.</span>`;
+  $('legBracket').innerHTML = L.bracket.map((rr, i) => `<div style="margin-bottom:6px"><b>${rr.length === 1 ? 'Final' : rr.length === 2 ? 'Semi-finals' : 'Quarter-finals'}</b><br>${rr.map(m => m.b === 'bye' ? `${m.a}: bye` : `${m.winner} beat ${m.winner === m.a ? m.b : m.a} (${m.winner === m.a ? m.score : m.score.split('-').reverse().join('-')})`).join('<br>')}</div>`).join('');
+  const sc = Object.fromEntries(L.seeding.map(s => [s.name, s.score]));
+  $('legBody').innerHTML = Object.values(L.legends).map(v => `<tr${v.best === L.champion.name ? ' class="win"' : ''}><td>${v.who}</td><td>${v.idea}</td><td class="r">${sc[v.best] != null ? pctL(sc[v.best]) : '–'}</td></tr>`).join('');
+  $('legIvey').innerHTML = `Ivey's edge sorting was ruled cheating, so it is not here. The legal edge (counting for the Dragon 7) showed up ${L.dragon.perShoe} times per shoe with a measured edge of ${(L.dragon.edge * 100).toFixed(1)}%: real, but far too rare and swingy to reach a session goal. Sean Betts: no public record found.`;
+}
 function renderTourney() {
   if (!IN) return;
   $('tourMeta').textContent = `${IN.shoes.toLocaleString()} real-rule 8-deck shoes, ${IN.hands.toLocaleString()} hands, tested on hands the pattern models never trained on. Ties left out. Winner (bold) = beats Always Banker by more than luck, or Banker if nothing does. Rows whose ranges overlap are a statistical tie: the pattern models tie Banker because they almost always pick Banker.`;
@@ -583,6 +604,7 @@ function renderBac() {
   renderOdds(o);
   renderPatterns();
   renderTourney();
+  renderLegends();
   renderPresets();
   clearTimeout(simTimer);
   if (rec.action !== 'bet') {
@@ -612,7 +634,8 @@ function renderOdds(o) {
 
 function presetRate(p) {
   const r = p.mode === 'target' && IN?.presets?.find(x => x.target === +p.target && x.stop === +p.stop);
-  return r ? (p.table === 'ez' ? null : r.bold.success) : null;
+  if (r && p.table === 'ez') { const e = IN?.legends?.champion.rs.find(x => x.target === +p.target && x.stop === -p.stop); return e ? e.success : null; }
+  return r ? r.bold.success : null;
 }
 function endSession() {
   const b = S.bac, p = b.plan;
@@ -782,6 +805,10 @@ function bind() {
     Object.assign(S.bac.plan, { mode: 'target', target: t, stop: -st, lockPct: 0, min: 5, step: 5, max: +S.bac.plan.max || 100 });
     S.bac.amtTouched = false; S.view.bac = 'bac-play'; commit(); scrollTo(0, 0);
     toast(`Strategy set: win $${t} before losing $${st}. Follow the call.`); };
+  $('legUse').onclick = () => {
+    Object.assign(S.bac.plan, { mode: 'target', target: 50, stop: -100, lockPct: 0, min: 5, step: 5, table: 'ez', max: +S.bac.plan.max || 100 });
+    S.bac.amtTouched = false; S.view.bac = 'bac-play'; commit(); scrollTo(0, 0);
+    toast('Champion set: bold play on Banker, EZ table, win $50 before losing $100.'); };
   for (const [id, key] of PLAN) $(id).onchange = e => { const v = e.target.value; S.bac.plan[key] = /mode|table/.test(key) ? v : +v; S.bac.amtTouched = false; commit(); };
   $('bacPad').innerHTML = RANKS.map((r, i) => `<button data-r="${i + 1}" class="${i % 2 ? 'red' : ''}">${r}</button>`).join('');
   $('bacPad').onclick = e => { const r = +e.target.closest('button')?.dataset.r; if (!r || S.bac.cards.length >= 416) return; S.bac.cards.push(r); commit(); };
