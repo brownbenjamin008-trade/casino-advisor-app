@@ -191,7 +191,7 @@ nav button[aria-current=page]{color:var(--gold)}
       <div id="overBox" class="over" hidden>
         <p id="overMsg"></p>
         <button id="endSess" class="btn gold">End session and save result</button>
-        <button id="keepGoing" class="btn">I kept playing anyway</button>
+        <button id="keepGoing" class="btn">Keep playing: give me the best next hand</button>
       </div>
     </div>
 
@@ -420,8 +420,8 @@ nav button[aria-current=page]{color:var(--gold)}
 </div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="engine.js?v=mxvixsqx"></script>
-<script src="intel.js?v=mxvixsqx"></script>
+<script src="engine.js?v=mxvjjdz9"></script>
+<script src="intel.js?v=mxvjjdz9"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -464,7 +464,20 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = fals
 
 // ---------- baccarat ----------
 const rulesOf = p => ({ ez: p.table === 'ez', tie: +p.tie });
-const planState = () => { const b = S.bac, p = b.plan; return { pnl: b.pnl, peak: b.peak, base: +p.base, min: +p.min, max: +p.max, step: +p.step, target: +p.target, stop: +p.stop, lockPct: +p.lockPct, mode: p.mode, rules: rulesOf(p) }; };
+const planState = () => { const b = S.bac, p = b.plan;
+  if (b.ext && b.hands.length < b.ext.at) b.ext = null; // undone back past the moment you chose to play on
+  const e = b.ext;
+  return { pnl: b.pnl, peak: b.peak, base: +p.base, min: +p.min, max: +p.max, step: +p.step, target: e ? e.target : +p.target, stop: e ? e.stop : +p.stop, lockPct: e ? 0 : +p.lockPct, mode: p.mode, rules: rulesOf(p) }; };
+// Play on past the plan: a new goal of the same size from here. After a win, half your profit stays locked;
+// after a stop, you risk only one more goal's worth.
+function playOn() {
+  const b = S.bac, p = b.plan, step = +p.step || 5, G = Math.max(step, Math.abs(+p.target) || 50);
+  const won = b.pnl >= (b.ext ? b.ext.target : +p.target);
+  // after a win half the profit stays locked; when you're still up, never risk going below $0
+  const stop = won ? Math.floor(b.pnl / 2 / step) * step : b.pnl > 0 ? Math.max(0, Math.floor((b.pnl - G) / step) * step) : Math.floor((b.pnl - G) / step) * step;
+  b.ext = { target: Math.round((b.pnl + G) * 100) / 100, stop, at: b.hands.length, won };
+  b.amtTouched = false;
+}
 const SIDE = { B: 'Banker', P: 'Player', T: 'Tie' };
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
@@ -537,6 +550,7 @@ function renderChampLine() {
   }
 }
 function useChampion() {
+  S.bac.ext = null;
   Object.assign(S.bac.plan, { mode: 'target', target: 50, stop: -100, lockPct: 0, min: 5, step: 5, max: +S.bac.plan.max || 100 });
   S.bac.amtTouched = false; S.view.bac = 'bac-play'; commit(); scrollTo(0, 0);
   toast(`Champion set: bold play on Banker, win $50 before losing $100${S.bac.plan.table === 'ez' ? ', EZ table' : ''}.`);
@@ -611,17 +625,19 @@ function renderBac() {
   else $('callBig').textContent = rec.action === 'cashout' ? 'Cash out' : 'Walk away';
   $('callWhy').textContent = rec.why;
   renderChampLine();
-  const over = rec.action !== 'bet' && b.hands.some(h => h.res) && !b.overridden;
+  const over = rec.action !== 'bet' && b.hands.some(h => h.res);
+  if (rec.action === 'stop' && b.pnl > 0) $('callWhy').textContent = `Lock reached: walk with ${M(b.pnl)} profit.`;
+  if (b.ext && rec.action === 'bet') $('callWhy').textContent = `Playing on past your plan: aiming for ${M(b.ext.target)}, ${b.ext.stop === 0 ? "you can't drop below $0" : b.ext.stop > 0 ? `${M(b.ext.stop)} of your profit stays locked` : `stop at ${M(b.ext.stop)}`}. ` + rec.why;
   $('overBox').hidden = !over;
-  if (over) $('overMsg').textContent = rec.action === 'cashout' ? `Goal reached at ${M(b.pnl)}. Take the win and leave the table.` : `Stop reached at ${M(b.pnl)}. The plan is done; chasing it is how the $200 went.`;
+  if (over) $('overMsg').textContent = rec.action === 'cashout' ? `Goal reached at ${M(b.pnl)}. Best play is to take the win. Staying? Tap Keep playing: half your profit (${M(Math.floor(b.pnl / 2 / (+p.step || 5)) * (+p.step || 5))}) stays locked and you get the best bet for the next goal.` : (b.pnl > 0 ? `Lock reached: walk with ${M(b.pnl)} profit. Staying? Keep playing never lets you go below $0.` : `Stop reached at ${M(b.pnl)}. The plan is done; chasing it is how the $200 went. If you stay anyway, Keep playing risks only one more goal's worth.`);
   for (const k of ['P', 'T', 'B']) $('res' + k).disabled = over;
   renderRecord();
   if (!b.amtTouched && rec.action === 'bet') b.amt = rec.amt;
 
   $('pnl').textContent = M(b.pnl); $('pnl').className = 'num ' + (b.pnl > 0 ? 'up' : b.pnl < 0 ? 'down' : '');
   $('hands').textContent = b.hands.length; $('peak').textContent = M(b.peak);
-  $('floor').textContent = M(rec.floor); $('target').textContent = M(+p.target);
-  const lo = Math.min(+p.stop, b.pnl), hi = Math.max(+p.target, b.pnl), span = hi - lo || 1;
+  $('floor').textContent = M(rec.floor); $('target').textContent = M(ps.target);
+  const lo = Math.min(ps.stop, b.pnl), hi = Math.max(ps.target, b.pnl), span = hi - lo || 1;
   $('trackDot').style.left = ((b.pnl - lo) / span * 100) + '%';
   $('trackFloor').style.left = ((rec.floor - lo) / span * 100) + '%';
   $('endL').textContent = M(lo); $('endR').textContent = M(hi);
@@ -664,7 +680,7 @@ function renderBac() {
   simTimer = setTimeout(() => {
     renderChoices(ps, o, rec.amt);
     const r = CA.simulate(ps, 5000, 400);
-    $('simLine').innerHTML = `Chance this plan reaches ${M(+p.target)}: <strong>${Math.round(r.hit * 100)}%</strong> · hits your floor first: ${Math.round(r.stop * 100)}%` + (r.open > 0.02 ? ` · still going after 400 hands: ${Math.round(r.open * 100)}%` : '');
+    $('simLine').innerHTML = `Chance this plan reaches ${M(ps.target)}: <strong>${Math.round(r.hit * 100)}%</strong> · hits your floor first: ${Math.round(r.stop * 100)}%` + (r.open > 0.02 ? ` · still going after 400 hands: ${Math.round(r.open * 100)}%` : '');
   }, 30);
 }
 
@@ -847,14 +863,15 @@ function bind() {
   $('resP').onclick = () => playHand('P'); $('resT').onclick = () => playHand('T'); $('resB').onclick = () => playHand('B');
   $('undo').onclick = undoHand;
   $('endSess').onclick = () => { endSession(); commit(); scrollTo(0, 0); toast('Saved to your record. New session at $0.'); };
-  $('keepGoing').onclick = () => { S.bac.overridden = true; commit(); toast('Unlocked. Log the hands so your total stays right.'); };
+  $('keepGoing').onclick = () => { playOn(); commit(); const e = S.bac.ext;
+    toast(e.won ? `Playing on: aiming for ${M(e.target)}, ${M(e.stop)} stays locked.` : `Playing on: aiming for ${M(e.target)}, stop at ${M(e.stop)}.`); };
   $('presets').onclick = e => { const btn = e.target.closest('button'); if (!btn) return;
     const t = +btn.dataset.t, st = +btn.dataset.s;
     Object.assign(S.bac.plan, { mode: 'target', target: t, stop: -st, lockPct: 0, min: 5, step: 5, max: +S.bac.plan.max || 100 });
-    S.bac.amtTouched = false; S.view.bac = 'bac-play'; commit(); scrollTo(0, 0);
+    S.bac.amtTouched = false; S.bac.ext = null; S.view.bac = 'bac-play'; commit(); scrollTo(0, 0);
     toast(`Strategy set: win $${t} before losing $${st}. Follow the call.`); };
   $('legUse').onclick = () => { S.bac.plan.table = 'ez'; useChampion(); };
-  for (const [id, key] of PLAN) $(id).onchange = e => { const v = e.target.value; S.bac.plan[key] = /mode|table/.test(key) ? v : +v; S.bac.amtTouched = false; commit(); };
+  for (const [id, key] of PLAN) $(id).onchange = e => { const v = e.target.value; S.bac.plan[key] = /mode|table/.test(key) ? v : +v; if (/target|stop|lockPct/.test(key)) S.bac.ext = null; S.bac.amtTouched = false; commit(); };
   $('bacPad').innerHTML = RANKS.map((r, i) => `<button data-r="${i + 1}" class="${i % 2 ? 'red' : ''}">${r}</button>`).join('');
   $('bacPad').onclick = e => { const r = +e.target.closest('button')?.dataset.r; if (!r || S.bac.cards.length >= 416) return; S.bac.cards.push(r); commit(); };
   $('bacUndoCard').onclick = () => { S.bac.cards.pop(); commit(); };
