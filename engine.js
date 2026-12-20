@@ -140,6 +140,70 @@
     return { hit: hit / sims, stop: stop / sims, open: open / sims, avgEnd: sumEnd / sims };
   }
 
+  // Exact chance that the bold-play plan reaches the target from a given total (fresh-shoe odds after this hand).
+  // Ties (and the EZ 3-card-7 push) leave the total unchanged, so they drop out of each step.
+  function goalExact(s) {
+    const o = FRESH8, ez = s.rules.ez, dr = ez ? o.dragon : 0;
+    const pW = (o.banker - dr) / (o.banker - dr + o.player), pL = 1 - pW;
+    const keyOf = (pnl, peak) => s.lockPct > 0 ? pnl + '|' + peak : '' + pnl;
+    const memo = new Map();
+    // Build every total the plan can reach from (pnl, peak), then solve V = pW*V(win) + pL*V(loss) by iteration.
+    // Totals can repeat (EZ pays 1:1), so plain recursion would loop; iteration handles the cycles.
+    return (pnl0, peak0) => {
+      const k0 = keyOf(pnl0, peak0);
+      if (memo.has(k0)) return memo.get(k0);
+      const states = new Map(), queue = [[pnl0, peak0]];
+      states.set(k0, null);
+      while (queue.length) {
+        const [pnl, peak] = queue.pop(), k = keyOf(pnl, peak);
+        const r = recommend({ ...s, pnl, peak });
+        if (r.action !== 'bet') { states.set(k, { v: r.action === 'cashout' ? 1 : 0, fixed: true }); continue; }
+        const w = Math.round((pnl + (ez ? r.amt : r.amt * 0.95)) * 100) / 100, l = Math.round((pnl - r.amt) * 100) / 100;
+        const kids = [[w, Math.max(peak, w)], [l, peak]];
+        states.set(k, { v: 0, kw: keyOf(...kids[0]), kl: keyOf(...kids[1]) });
+        for (const c of kids) { const kc = keyOf(...c); if (!states.has(kc)) { states.set(kc, null); queue.push(c); } }
+        if (states.size > 60000) return NaN;
+      }
+      const live = [...states.values()].filter(x => !x.fixed);
+      for (let it = 0; it < 2000; it++) {
+        let d = 0;
+        for (const x of live) { const v = pW * states.get(x.kw).v + pL * states.get(x.kl).v; d = Math.max(d, Math.abs(v - x.v)); x.v = v; }
+        if (d < 1e-10) break;
+      }
+      const v = states.get(k0).v; memo.set(k0, v); return v;
+    };
+  }
+
+  // Every choice for the next hand at bet size amt, from odds o (exact for the cards left).
+  // goal = chance to reach the target if you make this choice now, then follow the plan.
+  // Same seeded random numbers for every choice, so the differences are real, not noise.
+  function choices(s, o, amt, sims = 2000) {
+    const ez = s.rules.ez, tie = s.rules.tie, dr = ez ? o.dragon : 0;
+    const opts = {
+      B: [[o.banker - dr, ez ? amt : amt * 0.95], [dr, 0], [o.player, -amt], [o.tie, 0]],
+      P: [[o.player, amt], [o.banker, -amt], [o.tie, 0]],
+      T: [[o.tie, amt * tie], [1 - o.tie, -amt]],
+      X: [[1, 0]],
+    };
+    const cache = new Map();
+    const exact = s.mode === 'target' ? goalExact(s) : null;
+    const goalFrom = pnl => {
+      if (exact) { const v = exact(pnl, Math.max(s.peak || 0, pnl)); if (!Number.isNaN(v)) return v; }
+      if (cache.has(pnl)) return cache.get(pnl);
+      let v;
+      if (s.target != null && pnl >= s.target) v = 1;
+      else { let a = 20261220; const rng = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        v = simulate({ ...s, pnl, peak: Math.max(s.peak || 0, pnl) }, sims, 400, rng).hit; }
+      cache.set(pnl, v); return v;
+    };
+    return Object.entries(opts).map(([side, outs]) => {
+      const win = outs.filter(x => x[1] > 0).reduce((a, x) => a + x[0], 0);
+      const ev = outs.reduce((a, x) => a + x[0] * x[1], 0);
+      const goal = outs.reduce((a, x) => a + (x[0] > 0 ? x[0] * goalFrom(Math.round((s.pnl + x[1]) * 100) / 100) : 0), 0);
+      return { side, amt: side === 'X' ? 0 : amt, win, per100: amt ? ev / amt * 100 : 0, goal, exact: !!exact };
+    });
+  }
+
   // ================= BLACKJACK =================
   const handVal = (sum, ace) => (ace && sum + 10 <= 21 ? sum + 10 : sum);
   const isSoft = (sum, ace) => ace && sum + 10 <= 21;
@@ -315,6 +379,6 @@
 
   function money(x) { const a = Math.abs(x); const t = Number.isInteger(a) ? a.toFixed(0) : a.toFixed(2); return (x < 0 ? '-$' : x > 0 ? '+$' : '$') + t; }
 
-  root.CA = { bval, bacShoe, bankerDraws, bacOutcomes, bacBets, FRESH8, settle, floorOf, recommend, simulate,
+  root.CA = { choices, goalExact, bval, bacShoe, bankerDraws, bacOutcomes, bacBets, FRESH8, settle, floorOf, recommend, simulate,
     handVal, isSoft, bjShoe, HILO, bjEvaluate, bjHouseEdge, money, PATTERNS, bigRoad, derivedColour, markovCall };
 })(typeof window !== 'undefined' ? window : globalThis);

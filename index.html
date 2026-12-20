@@ -195,6 +195,15 @@ nav button[aria-current=page]{color:var(--gold)}
       </div>
     </div>
 
+    <div class="card" id="choiceCard">
+      <div class="lbl">Your choices next hand</div>
+      <div class="scroll"><table>
+        <thead><tr><th>Choice</th><th class="r">Wins hand</th><th class="r">Per $100</th><th class="r">Reaches goal</th></tr></thead>
+        <tbody id="choiceBody"></tbody>
+      </table></div>
+      <p id="choiceNote" class="small" style="margin:8px 0 0"></p>
+    </div>
+
     <div class="card">
       <div class="lbl">Who won?</div>
       <div class="felt">
@@ -411,8 +420,8 @@ nav button[aria-current=page]{color:var(--gold)}
 </div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="engine.js?v=mxvijddp"></script>
-<script src="intel.js?v=mxvijddp"></script>
+<script src="engine.js?v=mxvixsqx"></script>
+<script src="intel.js?v=mxvixsqx"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -557,6 +566,23 @@ function renderTourney() {
   $('tourReal').textContent = `Your real hands today (${r.hands}): ${r.counts.B} Banker, ${r.counts.P} Player, ${r.counts.T} Tie. Chop looked hot (${chop.hits} of ${chop.of}) but that's within luck for so few hands; over the full test it was right ${pct2(IN.predictors['Chop (opposite last)'].rate)}.`;
 }
 
+function renderChoices(ps, o, amt) {
+  const cs = CA.choices(ps, o, amt, ps.mode === 'target' ? 2000 : 400);
+  // The plan's call (Banker) stays the pick unless another choice is clearly better:
+  // by 0.3 points when the odds are exact, by 3 points when they come from simulation.
+  const margin = cs[0].exact ? 0.003 : 0.03;
+  const best = cs.reduce((a, c) => c.goal > a.goal + margin ? c : a, cs[0]);
+  const NAME = { B: 'Banker', P: 'Player', T: 'Tie', X: 'Sit out' }, CLS = { B: 'pB', P: 'pP', T: 'pT', X: '' };
+  const f = x => (x * 100).toFixed(1) + '%';
+  const money = x => (x >= 0 ? '+' : '-') + '$' + Math.abs(x).toFixed(2);
+  $('choiceBody').innerHTML = cs.map(c => `<tr${c === best ? ' class="win"' : ''}><td><span class="${CLS[c.side]}">${NAME[c.side]}</span>${c.amt ? ' $' + c.amt : ''}${c === best ? ' ✓' : ''}</td><td class="r">${c.side === 'X' ? '–' : f(c.win)}</td><td class="r">${c.side === 'X' ? '$0.00' : money(c.per100)}</td><td class="r">${f(c.goal)}</td></tr>`).join('');
+  const tracked = S.bac.cards.length;
+  let note = best.side === 'B' ? 'Best choice: Banker. ' : best.side === 'X' ? 'Best choice: sit this hand out. ' : `Best choice this hand: ${NAME[best.side]}. `;
+  if (best.side === 'P') note += `It pays 1:1 with no commission, so a win lands you closer to your goal (${f(best.goal)} vs ${f(cs[0].goal)}). Banker still loses less money over time. `;
+  if (best.side === 'T') note += 'Only because flat bets are too small to reach your goal: the Tie loses the most money. The champion plan does better than this. ';
+  note += tracked ? `Odds from the exact ${416 - tracked} cards left; they update after every hand you track.` : "Without card tracking these odds are the same every hand: past results don't change them. Track cards (Plan tab) and they update after every hand.";
+  $('choiceNote').textContent = note;
+}
 function renderPrediction(o) {
   const champ = champion();
   let pick = o.banker >= o.player ? 'B' : 'P';
@@ -626,6 +652,8 @@ function renderBac() {
   renderLegends();
   renderPresets();
   clearTimeout(simTimer);
+  if (rec.action === 'bet') $('choiceBody').innerHTML = '<tr><td colspan="4" class="small">Working out the odds…</td></tr>';
+  $('choiceCard').hidden = rec.action !== 'bet';
   if (rec.action !== 'bet') {
     $('simLine').innerHTML = rec.action === 'cashout'
       ? `<strong>Goal reached.</strong> Best play is to leave. Staying in? Raise your target on Plan and the call updates. Your lock keeps at least ${M(rec.floor)} safe.`
@@ -634,6 +662,7 @@ function renderBac() {
   }
   $('simLine').textContent = 'Working out your odds…';
   simTimer = setTimeout(() => {
+    renderChoices(ps, o, rec.amt);
     const r = CA.simulate(ps, 5000, 400);
     $('simLine').innerHTML = `Chance this plan reaches ${M(+p.target)}: <strong>${Math.round(r.hit * 100)}%</strong> · hits your floor first: ${Math.round(r.stop * 100)}%` + (r.open > 0.02 ? ` · still going after 400 hands: ${Math.round(r.open * 100)}%` : '');
   }, 30);
